@@ -109,18 +109,6 @@
       <button class="btn" type="submit">ログイン</button>
       <button class="btn ghost" type="button" id="backToEmail">メールアドレスを入れなおす</button>
     </form>
-    <!-- 二段階認証（認証アプリの6けた） -->
-    <form id="totpForm" class="stack" hidden>
-      <div id="totpEnroll" class="stack" hidden>
-        <div>管理画面は、認証アプリ（Google Authenticator や 1Password など）の6けたのコードも使います。はじめに1回だけ、認証アプリにこのアカウントを登録してください。</div>
-        <img id="totpQr" alt="認証アプリで読みとる QR コード" width="180" height="180" style="align-self:center;background:#fff;border-radius:10px;padding:6px">
-        <div class="muted">QR コードが読めないときは、このキーを手で入れてください。</div>
-        <div id="totpSecret" class="token"></div>
-      </div>
-      <label class="f"><span id="totpLabel">認証アプリの6けたのコード</span><input id="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
-      <button class="btn" type="submit" id="totpSubmit">確かめる</button>
-      <button class="btn ghost" type="button" id="totpLogout">ログアウト</button>
-    </form>
   </div>
 
   <!-- 中身 -->
@@ -195,8 +183,6 @@ async function api(path, options = {}) {
   });
   const body = await res.json().catch(() => ({}));
   if (res.status === 401) { showLogin('ログインしなおしてください。'); throw new Error(body.error); }
-  // 二段階認証がまだ（登録がまだ・6けたをまだ入れていない）
-  if (res.status === 403 && (body.mfa === 'enroll' || body.mfa === 'verify')) { showTotp(body.mfa); throw new Error(body.error); }
   if (!res.ok) throw new Error(body.error || 'うまくいきませんでした。');
   return body;
 }
@@ -225,7 +211,6 @@ function loginMsg(text, isError) {
 function showLogin(text) {
   $('app').hidden = true;
   $('login').hidden = false;
-  $('totpForm').hidden = true;
   $('pwForm').hidden = false;
   $('emailForm').hidden = true;
   $('codeForm').hidden = true;
@@ -233,60 +218,6 @@ function showLogin(text) {
   loginMsg(text, !!text);
 }
 
-// ---- 二段階認証（認証アプリの6けた） ---------------------------------------
-// enroll: はじめて。認証アプリを登録してから6けたを入れる
-// verify: 登録ずみ。ログインのたびに6けたを入れる（これで aal2 になる）
-let totpMode = '', totpFactorId = '';
-async function showTotp(mode) {
-  totpMode = mode;
-  totpFactorId = '';
-  $('app').hidden = true;
-  $('login').hidden = false;
-  $('pwForm').hidden = true;
-  $('emailForm').hidden = true;
-  $('codeForm').hidden = true;
-  $('totpForm').hidden = false;
-  $('totpEnroll').hidden = mode !== 'enroll';
-  $('totpCode').value = '';
-  $('totpLabel').textContent = mode === 'enroll' ? '認証アプリに出た6けたのコード' : '認証アプリの6けたのコード';
-  $('totpSubmit').textContent = mode === 'enroll' ? '登録する' : '確かめる';
-  loginMsg('');
-  const { data: list } = await sb.auth.mfa.listFactors();
-  if (mode === 'verify') {
-    totpFactorId = list?.totp?.[0]?.id || '';
-    if (!totpFactorId) return showTotp('enroll');
-    $('totpCode').focus();
-    return;
-  }
-  // 前に途中でやめた登録（まだ確かめていないもの）を消してから、新しく登録をはじめる
-  for (const f of (list?.all || []).filter((x) => x.factor_type === 'totp' && x.status !== 'verified')) {
-    await sb.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
-  }
-  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Melu 管理画面 ' + Date.now() });
-  if (error || !data) return loginMsg('認証アプリの登録をはじめられませんでした。少し待ってから、ページを開きなおしてください。', true);
-  totpFactorId = data.id;
-  const qr = data.totp.qr_code || '';
-  $('totpQr').src = qr.startsWith('data:') ? qr : 'data:image/svg+xml;utf-8,' + encodeURIComponent(qr);
-  $('totpSecret').textContent = data.totp.secret;
-  $('totpCode').focus();
-}
-$('totpForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const code = $('totpCode').value.trim();
-  if (!/^\d{6}$/.test(code)) return loginMsg('6けたの数字を入れてください。', true);
-  if (!totpFactorId) return showTotp(totpMode || 'verify');
-  $('totpSubmit').disabled = true;
-  try {
-    const { data: ch, error: chError } = await sb.auth.mfa.challenge({ factorId: totpFactorId });
-    if (chError || !ch) return loginMsg('うまくいきませんでした。少し待ってからもう一度お試しください。', true);
-    const { error } = await sb.auth.mfa.verify({ factorId: totpFactorId, challengeId: ch.id, code });
-    if (error) return loginMsg('コードがちがいます。認証アプリの、いま出ている6けたを入れてください。', true);
-    start();
-  } finally {
-    $('totpSubmit').disabled = false;
-  }
-});
-$('totpLogout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
 // ふだんのログイン（メールアドレスとパスワード）
 $('pwForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -337,8 +268,6 @@ async function start() {
   if (!data.session) return showLogin();
   try {
     const me = await api('/me');
-    // 認証アプリの6けたまで入れていなければ、その画面へ
-    if (me.mfa === 'enroll' || me.mfa === 'verify') return showTotp(me.mfa);
     $('who').textContent = me.email;
     $('login').hidden = true;
     $('app').hidden = false;
@@ -351,7 +280,6 @@ async function start() {
 }
 
 // ---- パスワードを決める・変える ---------------------------------------------
-// 認証アプリの6けたまで入れたあと（aal2）でないと、Supabase は変えさせない
 function openNewPw() {
   $('newPw1').value = '';
   $('newPw2').value = '';
