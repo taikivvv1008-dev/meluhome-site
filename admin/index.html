@@ -90,9 +90,19 @@
   <div id="login" class="login card" hidden>
     <div class="row" style="margin-bottom:12px"><img src="../icon.png" alt="" width="36" height="36" style="border-radius:10px"><b>Melu Home 管理画面</b></div>
     <div id="loginMsg" class="msg" hidden></div>
-    <form id="emailForm" class="stack">
+    <!-- ふだんのログイン（メールアドレスとパスワード） -->
+    <form id="pwForm" class="stack">
+      <label class="f">アプリと同じメールアドレス<input id="pwEmail" type="email" autocomplete="username" required></label>
+      <label class="f">パスワード<input id="pwPassword" type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit" id="pwSubmit">ログイン</button>
+      <button class="btn ghost" type="button" id="toEmailCode">パスワードをまだ決めていない・忘れたとき</button>
+    </form>
+    <!-- パスワードがまだ無い・忘れたとき（メールに届くコードで入って、中で決めなおす） -->
+    <form id="emailForm" class="stack" hidden>
+      <div class="muted">メールに届く6けたのコードで入ります。入ったあと、新しいパスワードを決められます。</div>
       <label class="f">アプリと同じメールアドレス<input id="email" type="email" autocomplete="email" required></label>
       <button class="btn" type="submit">コードを送る</button>
+      <button class="btn ghost" type="button" id="toPassword">パスワードでログインする</button>
     </form>
     <form id="codeForm" class="stack" hidden>
       <label class="f">メールに届いた6けたのコード<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
@@ -118,7 +128,7 @@
     <header>
       <img src="../icon.png" alt="">
       <span class="title">Melu Home 管理画面</span>
-      <span class="who"><span id="who"></span><button class="btn ghost small" id="logout">ログアウト</button></span>
+      <span class="who"><span id="who"></span><button class="btn ghost small" id="newPwOpen">パスワードを変える</button><button class="btn ghost small" id="logout">ログアウト</button></span>
     </header>
     <nav class="tabs" id="tabs">
       <button data-tab="kpi" class="on">数字</button>
@@ -127,6 +137,14 @@
       <button data-tab="payouts">締めと支払い</button>
     </nav>
     <div id="flash" class="msg" hidden></div>
+    <!-- パスワードを決める・変える -->
+    <form id="newPwCard" class="card stack" hidden style="max-width:420px">
+      <b>ログインのパスワードを決める</b>
+      <div class="muted">12文字以上にしてください。ほかのサービスで使っていないものにします。</div>
+      <label class="f">新しいパスワード<input id="newPw1" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="f">もう一度<input id="newPw2" type="password" autocomplete="new-password" minlength="12" required></label>
+      <div class="row"><button class="btn" type="submit" id="newPwSave">保存する</button><button class="btn ghost" type="button" id="newPwCancel">やめる</button></div>
+    </form>
     <section id="tab-kpi" class="stack"></section>
     <section id="tab-affiliates" class="stack" hidden></section>
     <section id="tab-rewards" class="stack" hidden></section>
@@ -208,8 +226,10 @@ function showLogin(text) {
   $('app').hidden = true;
   $('login').hidden = false;
   $('totpForm').hidden = true;
-  $('emailForm').hidden = false;
+  $('pwForm').hidden = false;
+  $('emailForm').hidden = true;
   $('codeForm').hidden = true;
+  $('pwPassword').value = '';
   loginMsg(text, !!text);
 }
 
@@ -222,6 +242,7 @@ async function showTotp(mode) {
   totpFactorId = '';
   $('app').hidden = true;
   $('login').hidden = false;
+  $('pwForm').hidden = true;
   $('emailForm').hidden = true;
   $('codeForm').hidden = true;
   $('totpForm').hidden = false;
@@ -266,6 +287,31 @@ $('totpForm').addEventListener('submit', async (e) => {
   }
 });
 $('totpLogout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+// ふだんのログイン（メールアドレスとパスワード）
+$('pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('pwSubmit').disabled = true;
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email: $('pwEmail').value.trim(), password: $('pwPassword').value });
+    if (error) {
+      $('pwPassword').value = '';
+      return loginMsg('メールアドレスかパスワードがちがいます。パスワードをまだ決めていないときは、下のボタンから進んでください。', true);
+    }
+    $('pwPassword').value = '';
+    start();
+  } finally {
+    $('pwSubmit').disabled = false;
+  }
+});
+$('toEmailCode').addEventListener('click', () => {
+  $('pwForm').hidden = true;
+  $('emailForm').hidden = false;
+  $('email').value = $('pwEmail').value;
+  loginMsg('');
+});
+$('toPassword').addEventListener('click', () => showLogin());
+// メールのコードで入ったときは、入ったあとにパスワードを決める画面を出す
+let askNewPassword = false;
 $('emailForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = $('email').value.trim();
@@ -280,6 +326,7 @@ $('codeForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const { error } = await sb.auth.verifyOtp({ email: $('email').value.trim(), token: $('code').value.trim(), type: 'email' });
   if (error) return loginMsg('コードがちがうか、期限が切れています。', true);
+  askNewPassword = true;
   start();
 });
 $('backToEmail').addEventListener('click', () => { $('codeForm').hidden = true; $('emailForm').hidden = false; loginMsg(''); });
@@ -295,12 +342,41 @@ async function start() {
     $('who').textContent = me.email;
     $('login').hidden = true;
     $('app').hidden = false;
+    if (askNewPassword) { askNewPassword = false; openNewPw(); }
     openTab(location.hash.slice(1) || 'kpi');
   } catch (err) {
     await sb.auth.signOut();
     showLogin(err.message);
   }
 }
+
+// ---- パスワードを決める・変える ---------------------------------------------
+// 認証アプリの6けたまで入れたあと（aal2）でないと、Supabase は変えさせない
+function openNewPw() {
+  $('newPw1').value = '';
+  $('newPw2').value = '';
+  $('newPwCard').hidden = false;
+  $('newPw1').focus();
+}
+$('newPwOpen').addEventListener('click', openNewPw);
+$('newPwCancel').addEventListener('click', () => { $('newPwCard').hidden = true; });
+$('newPwCard').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const a = $('newPw1').value, b = $('newPw2').value;
+  if (a.length < 12) return flash('パスワードは12文字以上にしてください。', true);
+  if (a !== b) return flash('2つのパスワードがちがいます。', true);
+  $('newPwSave').disabled = true;
+  try {
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) return flash('パスワードを保存できませんでした。' + (/weak|short|characters/i.test(error.message) ? 'もっと長く、むずかしいものにしてください。' : '少し待ってからもう一度お試しください。'), true);
+    $('newPwCard').hidden = true;
+    $('newPw1').value = '';
+    $('newPw2').value = '';
+    flash('パスワードを保存しました。次からは、メールアドレスとパスワードでログインできます。');
+  } finally {
+    $('newPwSave').disabled = false;
+  }
+});
 
 // ---- タブ -------------------------------------------------------------------
 const loaders = { kpi: loadKpi, affiliates: loadAffiliates, rewards: loadRewards, payouts: loadPayouts };
