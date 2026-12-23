@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Melu Home｜アプリを入れる</title>
+<link rel="icon" href="../icon.png">
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#FFF7F0;color:#4A3B2F;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+  .box{text-align:center;padding:24px;max-width:320px}
+  img{border-radius:18px}
+  h1{font-size:18px;margin:14px 0 6px}
+  p{font-size:14px;margin:0 0 18px;color:#8A7A6C}
+  a.btn{display:block;margin:10px 0;padding:14px;border-radius:14px;background:#F28C28;color:#fff;font-weight:700;text-decoration:none}
+  a.btn.sub{background:#fff;color:#F28C28;border:1.5px solid #F28C28}
+</style>
+</head>
+<body>
+<div class="box">
+  <img src="../icon.png" alt="" width="72" height="72">
+  <h1>Melu Home</h1>
+  <p id="note">アプリのページを開いています…</p>
+  <a class="btn" id="ios" href="https://apps.apple.com/jp/app/id6826726878">App Store で入れる</a>
+  <a class="btn sub" id="android" href="https://play.google.com/store/apps/details?id=com.meluhome.app">Google Play で入れる</a>
+</div>
+<script>
+// 公式インスタグラムからの入り口。どれだけ押されて、どれだけ入ったかを数える。
+// 1) 押された回数を記録する（紹介のしくみの「クリック」。コードは INSTAGRAM）
+// 2) iPhone は App Store、Android は Google Play、パソコンはトップページへ送る
+// ほかの SNS 用を作るときは、このフォルダを写して CODE を変える（コードは管理画面の「紹介する人」で足す）
+const CODE = 'INSTAGRAM';
+const API = 'https://ubmownphduavjfmpayhw.supabase.co/functions/v1/affiliate';
+// iPhone は AppsFlyer のリンクを通す（入れて初めて開いたときに、コードがアプリへ渡る）
+const IOS = 'https://meluhome.onelink.me/r6q6?pid=melu_instagram&c=' + CODE + '&af_sub1=' + CODE + '&deep_link_value=' + CODE;
+const ANDROID = 'https://play.google.com/store/apps/details?id=com.meluhome.app&referrer=' + encodeURIComponent('utm_source=instagram&utm_medium=social&utm_campaign=' + CODE);
+const PC = 'https://meluhome.com/?utm_source=instagram&utm_medium=social';
+document.getElementById('ios').href = IOS;
+document.getElementById('android').href = ANDROID;
+const ua = navigator.userAgent;
+const to = /Android/i.test(ua) ? ANDROID : /iPhone|iPad|iPod/i.test(ua) ? IOS : PC;
+let moved = false;
+function go() { if (!moved) { moved = true; location.replace(to); } }
+// 記録が終わるのを待ってから送る。遅いときは1.5秒で先へ進む
+fetch(API + '/click', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: CODE }), keepalive: true })
+  .catch(() => {})
+  .finally(go);
+setTimeout(go, 1500);
+document.getElementById('note').textContent = '開かないときは、下のボタンを押してください。';
+</script>
+</body>
+</html>
