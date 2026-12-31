@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://meluhome.com/</loc><lastmod>2026-12-30</lastmod></url>
-  <url><loc>https://meluhome.com/privacy/</loc><lastmod>2026-12-30</lastmod></url>
-  <url><loc>https://meluhome.com/terms/</loc><lastmod>2026-12-30</lastmod></url>
-  <url><loc>https://meluhome.com/column/</loc><lastmod>2026-12-30</lastmod></url>
+  <url><loc>https://meluhome.com/</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://meluhome.com/privacy/</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://meluhome.com/terms/</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://meluhome.com/column/</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://meluhome.com/column/kodomo-sakuhin-seiri/</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://meluhome.com/column/iryouhi-ryoushusho-seiri/</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://meluhome.com/column/ikukyu-fukki-junbi/</loc><lastmod>2026-12-31</lastmod></url>
   <url><loc>https://meluhome.com/column/shoudougai-boushi/</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://meluhome.com/column/naraigoto-yamedoki/</loc><lastmod>2026-12-30</lastmod></url>
   <url><loc>https://meluhome.com/column/kaji-kijun-chigai/</loc><lastmod>2026-12-30</lastmod></url>
